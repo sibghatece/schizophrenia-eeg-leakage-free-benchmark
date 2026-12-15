@@ -6,13 +6,13 @@ baselines on three public cohorts.
 
 Author: Sibghatullah I. Khan, Department of Electronics and Communication
 Engineering, Sreenidhi Institute of Science and Technology, Hyderabad, India.
-ORCID 0000-0003-1263-8100. Manuscript under review.
+ORCID 0000-0003-1263-8100.
 
 ## Layout
 
 - `code/` analysis pipeline and figure-generation scripts
-- `figures/` manuscript figures
-- `results/` per-fold metrics and the tables reported in the manuscript
+- `figures/` figures (SVG)
+- `results/` per-run metrics (JSON)
 
 ## Data
 
