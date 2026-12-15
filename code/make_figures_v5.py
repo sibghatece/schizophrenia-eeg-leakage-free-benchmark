@@ -1,18 +1,24 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
 """
-make_figures_v5.py - regenerate the result figures (Figs. 2-19) from the
-saved result files.
+make_figures_v5.py - draw the result figures (Figs. 2 to 19) from the files in
+the results/ folder of this repository.
 
-Changes from make_manuscript_assets.py
-  * no titles inside figures (captions carry the description)
-  * ablation figures show only the four configurations defined in the paper
-    (B1, A2, C2, C3)
-  * button-tone ROC operating points redrawn in grayscale, same style as the rest
-  * spectral-versus-temporal figure uses the current pipeline (cc_tucker_v4.py,
-    configuration C3, runs tagged 'fig9'); it is skipped if those runs are missing
-  * rank-sweep heat map drawn from the v4 rank-sweep file
-  * every figure saved as SVG and as 600 dpi PNG, named by figure number
+Inputs (all in results/)
+    v3_<dataset>_spectral_ablation_..._metrics.json   subject-wise metrics of all
+                                                      configurations (RepOD, MSU)
+    v3_<dataset>_..._C3_ensemble_predictions.json     true labels and ensemble
+                                                      probabilities of C3, used
+                                                      for the ROC curves
+    bt_result_r8_20_6_lam0.05.json                    button-tone metrics
+    v4_msu_spectral_ranksweep_..._metrics.json        rank sweep (MSU, LOSO)
+    v4_<dataset>_<basis>_main_both_..._fig9_*.json    spectral and temporal slab runs
 
-Usage:  python3 make_figures_v5.py [--base /path/to/NayaDuarPaper3]
+Every figure is saved as SVG and as 600 dpi PNG, named by figure number.
+
+Usage
+    python code/make_figures_v5.py                       # reads results/, writes figures/
+    python code/make_figures_v5.py --results DIR --out DIR
 """
 import argparse
 import glob
@@ -24,31 +30,41 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
+HERE = os.path.dirname(os.path.abspath(__file__))
 ap = argparse.ArgumentParser()
-ap.add_argument('--base', default='/Users/sikhan/Documents/NayaDuarPaper3')
+ap.add_argument('--results', default=os.path.join(HERE, '..', 'results'))
+ap.add_argument('--out', default=os.path.join(HERE, '..', 'figures'))
 args = ap.parse_args()
 
-BASE = args.base
-RES2 = os.path.join(BASE, 'outputs', 'results_v2')
-RES4 = os.path.join(BASE, 'outputs', 'results_v4')
-FIG = os.path.join(BASE, 'outputs', 'figures_v5')
+RES = os.path.abspath(args.results)
+FIG = os.path.abspath(args.out)
 os.makedirs(FIG, exist_ok=True)
 
+V3 = {'repod': 'v3_repod_spectral_ablation_b5_pooled_ceil_20260725_0351',
+      'msu': 'v3_msu_spectral_ablation_b5_pooled_ceil_20260725_1032'}
 SRC = {
-    'repod': os.path.join(RES2, 'v3_repod_spectral_ablation_b5_pooled_ceil_20260725_0351.json'),
-    'msu': os.path.join(RES2, 'v3_msu_spectral_ablation_b5_pooled_ceil_20260725_1032.json'),
-    'bt': os.path.join(RES2, 'bt_result_r8_20_6_lam0.05.json'),
-    'rank': os.path.join(RES4, 'v4_msu_spectral_ranksweep_loso_b1_pooled_C3_rankC3_20261116_0612.json'),
+    'repod': os.path.join(RES, V3['repod'] + '_metrics.json'),
+    'msu': os.path.join(RES, V3['msu'] + '_metrics.json'),
+    'repod_pred': os.path.join(RES, V3['repod'] + '_C3_ensemble_predictions.json'),
+    'msu_pred': os.path.join(RES, V3['msu'] + '_C3_ensemble_predictions.json'),
+    'bt': os.path.join(RES, 'bt_result_r8_20_6_lam0.05.json'),
+    'rank': os.path.join(RES, 'v4_msu_spectral_ranksweep_loso_b1_pooled_C3_rankC3_20261116_0612_metrics.json'),
 }
 
 METHODS = ['SVM', 'RF', 'KNN', 'LDA', 'ENSEMBLE']
 ABL = [('B1', 'B1\nRaw'), ('A2', 'A2\nConnectivity'),
        ('C2', 'C2\nCC-Tucker'), ('C3', 'C3\nRaw + CC-Tucker')]
 GRAYS = ['#111111', '#555555', '#888888', '#aaaaaa', '#cccccc']
+# Mean number of epochs averaged into one slab (Section 2.4 of the paper):
+# MSU has 29 epochs per subject and one slab per subject; RepOD has 14396
+# epochs from 28 subjects and five slabs per subject.
+SLAB_EPOCHS = {'MSU': 29, 'RepOD': 14396 / 28 / 5}
+
 plt.rcParams.update({
     'font.size': 9, 'font.family': 'DejaVu Sans', 'axes.linewidth': 0.8,
     'axes.edgecolor': '#333333', 'savefig.bbox': 'tight', 'figure.dpi': 150,
     'axes.grid': True, 'grid.color': '#dddddd', 'grid.linewidth': 0.5,
+    'svg.hashsalt': 'cc-tucker',
 })
 
 
@@ -62,13 +78,14 @@ def ens(node, proto):
 
 
 def save(fig, name):
-    for ext, kw in (('svg', {}), ('png', {'dpi': 600})):
+    for ext, kw in (('svg', {'metadata': {'Date': None}}), ('png', {'dpi': 600})):
         fig.savefig(os.path.join(FIG, f'{name}.{ext}'), format=ext, **kw)
     plt.close(fig)
     print('  wrote', name)
 
 
 def roc_curve(e):
+    """ROC points and area from true labels and predicted probabilities."""
     y = np.asarray(e['true'])
     p = np.asarray(e['proba'], float)
     thr = np.sort(np.unique(p[~np.isnan(p)]))[::-1]
@@ -81,14 +98,15 @@ def roc_curve(e):
     tpr.append(1.0)
     fpr.append(1.0)
     fpr, tpr = np.array(fpr), np.array(tpr)
-    return fpr, tpr, np.trapezoid(tpr, fpr)
+    area = float(np.sum(np.diff(fpr) * (tpr[1:] + tpr[:-1]) / 2.0))
+    return fpr, tpr, area
 
 
 # --------------------------------------------------------------------------
-def fig_roc(d, name):
+def fig_roc(pred, name):
     fig, ax = plt.subplots(figsize=(4, 4))
     for i, proto in enumerate(('loso', 'gkf')):
-        fpr, tpr, auc = roc_curve(ens(d['C3'], proto))
+        fpr, tpr, auc = roc_curve(pred[proto])
         lab = 'LOSO' if proto == 'loso' else 'GKF-10'
         ax.plot(fpr, tpr, ['-', '--'][i], color=GRAYS[i], lw=1.4,
                 label=f'{lab} (AUC = {auc:.3f})')
@@ -119,6 +137,8 @@ def fig_bt_operating_points(bt, name):
 
 
 def fig_c3_vs_b1(repod, msu, bt, name):
+    # epoch-level accuracy for MSU and RepOD; subject-level for button-tone
+    # (one averaged ERP per subject), hence the neutral axis label
     rows = []
     for lab, d in (('MSU', msu), ('RepOD', repod), ('Button-tone', bt)):
         for proto in ('loso', 'gkf'):
@@ -131,7 +151,7 @@ def fig_c3_vs_b1(repod, msu, bt, name):
     ax.bar(x + 0.2, [r[2] for r in rows], 0.38, label='Raw + CC-Tucker (C3)',
            color=GRAYS[1], edgecolor=GRAYS[0], linewidth=0.6)
     ax.set_xticks(x); ax.set_xticklabels([r[0] for r in rows], fontsize=8)
-    ax.set_ylabel('Epoch-level accuracy (%)'); ax.set_ylim(50, 90)
+    ax.set_ylabel('Accuracy (%)'); ax.set_ylim(50, 90)
     ax.legend(frameon=False)
     save(fig, name)
 
@@ -152,13 +172,13 @@ def fig_subj_vs_epoch(repod, msu, name):
     save(fig, name)
 
 
-def fig_classifiers(node, name):
+def fig_classifiers(node, name, ylabel='Epoch-level LOSO accuracy (%)'):
     acc = [node['loso'][m]['acc'] for m in METHODS]
     fig, ax = plt.subplots(figsize=(5, 3))
     ax.bar(range(len(METHODS)), acc, color=GRAYS[2], edgecolor=GRAYS[0], linewidth=0.6)
     ax.set_xticks(range(len(METHODS)))
     ax.set_xticklabels(['SVM', 'RF', 'KNN', 'LDA', 'Ensemble'])
-    ax.set_ylabel('Epoch-level LOSO accuracy (%)')
+    ax.set_ylabel(ylabel)
     ax.set_ylim(min(acc) - 3, max(acc) + 3)
     save(fig, name)
 
@@ -170,7 +190,8 @@ def fig_ablation(d, name):
     ax.bar(range(len(ABL)), acc, color=cols, edgecolor=GRAYS[0], linewidth=0.6, width=0.6)
     ax.axhline(acc[0], color=GRAYS[0], ls='--', lw=1, label=f'B1 = {acc[0]:.2f}%')
     for i, a in enumerate(acc):
-        ax.text(i, a + 0.5, f'{a:.2f}', ha='center', va='bottom', fontsize=8)
+        ax.text(i, a + 0.5, f'{a:.2f}', ha='center', va='bottom', fontsize=8, zorder=5,
+                bbox=dict(boxstyle='square,pad=0.15', facecolor='white', edgecolor='none'))
     ax.set_xticks(range(len(ABL))); ax.set_xticklabels([l for _, l in ABL], fontsize=8)
     ax.set_ylabel('Epoch-level LOSO accuracy (%)')
     ax.set_ylim(50, max(acc) + 8)
@@ -179,19 +200,26 @@ def fig_ablation(d, name):
 
 
 def fig_amplitude(name):
-    N = np.array([10, 29, 100, 200, 500])
+    """Expected surviving fraction 1/sqrt(N) when N epochs that are not
+    phase-locked are averaged in the time domain."""
+    N = np.arange(5, 251)
     fig, ax = plt.subplots(figsize=(5, 3))
-    ax.plot(N, 1 / np.sqrt(N), 'o-', color=GRAYS[0])
-    for n, lab, off in ((29, 'MSU, 29 epochs', (10, 10)), (500, 'RepOD, about 500 epochs', (-60, 20))):
+    ax.plot(N, 1 / np.sqrt(N), '-', color=GRAYS[0], lw=1.4)
+    for lab, off in (('MSU', (8, 10)), ('RepOD', (8, 12))):
+        n = SLAB_EPOCHS[lab]
+        txt = f'{lab}, {n:.0f} epochs\nper slab' if lab == 'MSU' else f'{lab}, about {round(n, -1):.0f} epochs per slab'
         ax.axvline(n, color=GRAYS[2], ls='--', lw=1)
-        ax.annotate(lab, (n, 1 / np.sqrt(n)), fontsize=8, xytext=off, textcoords='offset points')
-    ax.set_xlabel('Epochs averaged per subject (N)')
-    ax.set_ylabel('Fraction of amplitude surviving')
+        ax.plot([n], [1 / np.sqrt(n)], 'o', color=GRAYS[0], ms=5)
+        ax.annotate(txt, (n, 1 / np.sqrt(n)), fontsize=8, xytext=off, textcoords='offset points',
+                    va='bottom', linespacing=1.15)
+    ax.set_xlim(0, 250)
+    ax.set_xlabel('Epochs averaged per slab (N)')
+    ax.set_ylabel('Expected surviving fraction')
     save(fig, name)
 
 
 def find_fig9(ds, basis):
-    pat = os.path.join(RES4, f'v4_{ds}_{basis}_main_both_b*_pooled_C3_fig9_*.json')
+    pat = os.path.join(RES, f'v4_{ds}_{basis}_main_both_b*_pooled_C3_fig9_*.json')
     hits = sorted(glob.glob(pat))
     return hits[-1] if hits else None
 
@@ -267,7 +295,13 @@ def fig_confusion(node, name):
 
 def main():
     repod, msu, bt, rank = (load(SRC[k]) for k in ('repod', 'msu', 'bt', 'rank'))
-    fig_roc(msu, 'Fig02_msu_roc')
+    # the button-tone file names the CC-Tucker-only configuration T1
+    bt = dict(bt)
+    bt.setdefault('C2', bt.get('T1'))
+    if os.path.exists(SRC['msu_pred']):
+        fig_roc(load(SRC['msu_pred']), 'Fig02_msu_roc')
+    else:
+        print('  [SKIP] Fig02: prediction file not found')
     fig_c3_vs_b1(repod, msu, bt, 'Fig03_c3_vs_b1')
     fig_subj_vs_epoch(repod, msu, 'Fig04_subject_vs_epoch')
     fig_classifiers(msu['C3'], 'Fig05_msu_classifiers')
@@ -277,14 +311,17 @@ def main():
     basis = fig_basis('Fig09_spectral_vs_temporal')
     fig_rank(rank, 'Fig10_rank_sweep')
     fig_ablation(msu, 'Fig11_msu_ablation')
-    fig_roc(repod, 'Fig12_repod_roc')
+    if os.path.exists(SRC['repod_pred']):
+        fig_roc(load(SRC['repod_pred']), 'Fig12_repod_roc')
+    else:
+        print('  [SKIP] Fig12: prediction file not found')
     fig_perfold(msu, 'Fig13_msu_persubject')
     fig_perfold(repod, 'Fig14_repod_persubject')
     fig_confusion(msu['C3'], 'Fig15_msu_confusion')
     fig_confusion(repod['C3'], 'Fig16_repod_confusion')
     fig_confusion(bt['C3'], 'Fig17_buttontone_confusion')
     fig_classifiers(repod['C3'], 'Fig18_repod_classifiers')
-    fig_classifiers(bt['C3'], 'Fig19_buttontone_classifiers')
+    fig_classifiers(bt['C3'], 'Fig19_buttontone_classifiers', ylabel='LOSO accuracy (%)')
     if basis:
         print('\nFig. 9 values (temporal, spectral):')
         for lab, t, s in basis:
