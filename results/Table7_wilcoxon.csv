@@ -1,0 +1,9 @@
+Comparison,Dataset,Protocol,Folds,Wins,Losses,Ties,Mean difference (percentage points),W-statistic,p-value,Significant at 0.05
+C3 vs B1,RepOD,LOSO,28,8,20,0,-12.80,70.0,0.0017,Yes
+C3 vs B1,RepOD,GKF-10,10,5,5,0,-1.97,23.0,0.6953,No
+C3 vs A2,RepOD,LOSO,28,8,20,0,-18.58,56.0,0.0004,Yes
+C3 vs A2,RepOD,GKF-10,10,2,7,1,-7.67,8.0,0.0977,No
+C3 vs B1,MSU,LOSO,84,21,24,39,+0.99,485.0,0.7133,No
+C3 vs B1,MSU,GKF-10,10,7,3,0,+2.89,9.0,0.0645,No
+C3 vs A2,MSU,LOSO,84,33,23,28,+10.47,452.5,0.0048,Yes
+C3 vs A2,MSU,GKF-10,10,8,1,1,+10.81,1.0,0.0078,Yes

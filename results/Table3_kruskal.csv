@@ -1,0 +1,10 @@
+Feature,RepOD H-stat,RepOD p-value,MSU H-stat,MSU p-value
+Hjorth Activity,243.19,7.94e-55,1.41,0.236
+Hjorth Mobility,5.12,0.0236,156.34,7.15e-36
+Hjorth Complexity,6.11,0.0134,232.75,1.5e-52
+Delta Band Power,731.33,4.61e-161,108.79,1.81e-25
+Theta Band Power,587.17,1.03e-129,35.58,2.45e-09
+Alpha Band Power,204.68,1.99e-46,340.24,5.65e-76
+Beta Band Power,482.76,5.37e-107,19.37,1.08e-05
+Gamma Band Power,353.89,6.02e-79,0.17,0.677
+Mean Channel Correlation,165.06,8.86e-38,21.11,4.33e-06
